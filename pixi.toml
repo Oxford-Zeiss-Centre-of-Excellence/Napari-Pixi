@@ -1,0 +1,111 @@
+# napari shared team workspace
+# ============================================================
+# HOW TO ADD FUTURE PLUGINS
+# ============================================================
+# Follow the "motile" pattern below:
+#   1. Add a [feature.<name>] with channels if needed.
+#   2. Add [feature.<name>.dependencies] for conda packages.
+#   3. Add [feature.<name>.pypi-dependencies] for pip-only packages.
+#   4. Add [feature.<name>.tasks] with a unique task name, e.g. napari-<name>.
+#   5. Register in [environments]: <name> = ["core", "<name>"]
+# ============================================================
+
+[workspace]
+name = "napari-team-workspace"
+version = "0.1.0"
+description = "Shared team napari workspace with deep-learning and motile environments"
+authors = []
+platforms = ["linux-64", "win-64", "osx-arm64", "osx-64"]
+channels = ["conda-forge", "pytorch", "nvidia", "funkelab", "gurobi"]
+
+# ============================================================
+# DEFAULT FEATURE (Python version, applies to every environment)
+# ============================================================
+[dependencies]
+python = "3.11.*"
+
+# ============================================================
+# FEATURE: core
+# napari + PyQt (Qt5) backend + common scientific stack
+# Task "napari" lives here — only included in the "core" environment.
+# ============================================================
+[feature.core.dependencies]
+napari = "==0.7.1"
+pyqt = "*"
+scipy = "*"
+scikit-image = "*"
+
+# "napari" task is in its own feature so it only appears in the core env
+[feature.core-launch.tasks]
+napari = { cmd = "napari", description = "Launch napari (core env)" }
+
+# ============================================================
+# FEATURE: dl
+# Deep-learning additions.
+# CUDA 12.x on linux-64 and win-64; CPU/MPS on osx-arm64; CPU on osx-64.
+# Task "napari-dl" is unique to this feature so there's no ambiguity.
+# ============================================================
+[feature.dl.dependencies]
+pytorch = "==2.7.0"
+
+[feature.dl.target.linux-64.dependencies]
+pytorch-cuda = "12.*"
+
+[feature.dl.target.win-64.dependencies]
+pytorch-cuda = "12.*"
+
+[feature.dl.tasks]
+napari-dl = { cmd = "napari", description = "Launch napari (dl env, CUDA 12 on linux/win)" }
+
+# ============================================================
+# FEATURE: motile
+# Cell-tracking with motile-plugin, ilpy (funkelab channel), and gurobi.
+# Task "napari-motile" is unique to this feature.
+#
+# HOW TO ADD FUTURE PLUGINS — copy this block:
+#   [feature.<name>]
+#   channels = ["<extra-channel>"]
+#   [feature.<name>.dependencies]
+#   <conda-package> = "*"
+#   [feature.<name>.pypi-dependencies]
+#   <plugin-package> = "==<version>"
+#   [feature.<name>.tasks]
+#   napari-<name> = { cmd = "napari", description = "Launch napari (<name> env)" }
+# Then add to [environments]:
+#   <name> = ["core", "<name>"]
+# ============================================================
+[feature.motile]
+channels = ["funkelab", "gurobi"]
+
+[feature.motile.dependencies]
+ilpy = "*"
+gurobi = "*"
+
+[feature.motile.pypi-dependencies]
+motile-plugin = "==2.0.1"
+motile-toolbox = ">=0.3.5,<0.4.0"
+
+[feature.motile.activation.env]
+# Uncomment and set your Gurobi license path (see README for details)
+# GRB_LICENSE_FILE = "/path/to/gurobi.lic"
+
+[feature.motile.tasks]
+napari-motile = { cmd = "napari", description = "Launch napari with motile-plugin" }
+
+# ============================================================
+# ENVIRONMENTS
+# Each env composes features. Tasks are unique per feature,
+# so "napari" only resolves in core, "napari-dl" only in dl, etc.
+# ============================================================
+[environments]
+# core: napari + PyQt + scipy + scikit-image
+# "core-launch" feature adds the "napari" task, scoped to this env only
+core = ["core", "core-launch"]
+
+# dl: core stack + pytorch (CUDA 12 on linux/win, CPU/MPS on mac)
+# "napari-dl" task comes from the "dl" feature
+dl = ["core", "dl"]
+
+# motile: core stack + ilpy + gurobi + motile-plugin via pip
+# "napari-motile" task comes from the "motile" feature
+motile = ["core", "motile"]
