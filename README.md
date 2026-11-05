@@ -1,152 +1,127 @@
-# napari Pixi Workspace
+# Napari-Wavu
 
-Shared team environment for running napari with multiple plugin stacks, managed by [pixi](https://pixi.sh).
+> **Archived, reference only.** This prototype is not maintained. It shows how
+> a Python viewer can drive Wavu workers through `wavu.client`; it was
+> previously the Napari-Pixi workspace.
 
----
+Run Python scripts from [napari](https://napari.org), each in **its own
+isolated [pixi](https://pixi.sh) environment**, through
+[Wavu](https://github.com/Oxford-Zeiss-Centre-of-Excellence/Wavu). This is the
+napari sibling of Wavu's Fiji client: the **same script folders** work in
+both.
 
-## Prerequisites
+```mermaid
+flowchart LR
+    N["napari<br/>Plugins › Wavu"]:::host
+    W["wavu-worker"]:::worker
+    S["your script.py<br/>in its OWN pixi env<br/>(cellpose, torch, …)"]:::script
+    N -- "HTTP/JSON on 127.0.0.1 + token" --> W --> S
+    S -- "Image / Labels / Shapes layers, tables" --> N
 
-Install pixi (one-time, no admin rights required):
-
-```bash
-curl -fsSL https://pixi.sh/install.sh | bash
+    classDef host   fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
+    classDef worker fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
+    classDef script fill:#fff3e0,stroke:#ef6c00,color:#e65100
 ```
 
-Then clone this repo and you are ready to go — pixi handles all environments automatically.
+napari itself runs in a small environment. Heavy stacks such as PyTorch or
+Cellpose live in the script folders, so they never clash with napari or with
+each other.
 
----
+## Install and start
 
-## Quick Start
+You need [pixi](https://pixi.sh) and git.
 
 ```bash
-# Core napari (fastest, minimal dependencies)
+git clone https://github.com/Oxford-Zeiss-Centre-of-Excellence/Napari-Wavu.git
+cd Napari-Wavu
 pixi run napari
-
-# Deep learning stack (PyTorch + CUDA/MPS)
-pixi run napari-dl
-
-# Motile tracking plugin
-pixi run napari-motile
 ```
 
-The first run will resolve and install the environment. Subsequent launches are instant.
+The first start installs napari (a few minutes, once).
 
----
+## Run a script
+
+1. Open an image in napari.
+2. **Plugins › Wavu › Run Python Script** opens the Wavu panel.
+3. Pick a **script folder** (one with a `pixi.toml`, e.g. Wavu's
+   [template](https://github.com/Oxford-Zeiss-Centre-of-Excellence/Wavu/tree/main/templates/wavu-script))
+   and press **Start worker**. The first start builds that folder's
+   environment; the panel's log shows pixi's progress.
+4. Choose a script, fill in the form (built from its `PARAMS`), press **Run**.
+   **Cancel** asks the script to stop.
+
+Results come back as layers:
+
+| the script returns | napari shows |
+|---|---|
+| a numpy array | an Image layer (pixel size from the input) |
+| an integer array named like `labels`, `mask` or `seg`, or `wavu.Image(..., extra={"napari": "labels"})` | a Labels layer |
+| `wavu.Image(arr, axes="CYX", channel_names=[...])` | one Image layer per channel |
+| `wavu.RoiSet(zip)` | a Shapes layer of polygons |
+| a DataFrame or list of dicts | a table panel |
+| a number or string | a line in the log |
+
+Writing scripts: see the
+[Wavu script contract](https://github.com/Oxford-Zeiss-Centre-of-Excellence/Wavu/blob/main/docs/script-contract.md).
+
+<details>
+<summary>Debugging with VS Code, or a worker you started yourself</summary>
+
+In the script folder run `pixi run debug` (worker with debugpy on port 5678),
+attach VS Code with **Attach to Wavu worker**, then press **Connect to running
+worker** in the napari panel. It reads `~/.wavu/worker.json`.
+
+</details>
 
 ## Environments
 
-| Command | Environment | Key extras |
-|---|---|---|
-| `pixi run napari` | `default` | Core napari only |
-| `pixi run napari-dl` | `dl` | PyTorch, CUDA (Linux/Win) or MPS (macOS) |
-| `pixi run napari-motile` | `motile` | motile-plugin, Gurobi solver |
+| command | what you get |
+|---|---|
+| `pixi run napari` | napari + the Wavu panel |
+| `pixi run napari-motile` | the same, plus [motile-plugin](https://github.com/funkelab/motile_plugin) for cell tracking (Gurobi) |
 
----
+PyTorch and other analysis stacks are no longer napari environments here:
+put them in a Wavu script folder's `pixi.toml` instead.
 
-## Gurobi License Setup
+<details>
+<summary>Gurobi licence (motile only)</summary>
 
-The `motile` environment uses the [Gurobi](https://www.gurobi.com/) ILP solver. Academic users can obtain a **free Named-User Academic License** from [https://www.gurobi.com/academia/academic-program-and-licenses/](https://www.gurobi.com/academia/academic-program-and-licenses/).
+Academic users can get a free Named-User Academic Licence from
+<https://www.gurobi.com/academia/academic-program-and-licenses/>.
 
-### Steps
+1. Register with your institutional email and request the licence.
+2. Run `pixi run -e motile grbgetkey <your-key>`; it writes `gurobi.lic` to
+   your home folder.
+3. If the file is elsewhere, set `GRB_LICENSE_FILE` in `pixi.toml` under
+   `[feature.motile.activation.env]`.
 
-1. Register with your institutional email at gurobi.com and request a Named-User Academic License.
-2. Run `grbgetkey <your-key>` (available inside the pixi environment) to download `gurobi.lic` to your home directory.
-3. Set the license path if it is not in the default location (`~/gurobi.lic`):
+</details>
 
-```bash
-export GRB_LICENSE_FILE=/path/to/gurobi.lic
-```
+<details>
+<summary>Troubleshooting</summary>
 
-Add this line to your shell profile (`~/.bashrc`, `~/.zshrc`, etc.) to make it permanent. Alternatively, set it in `pixi.toml` under `[envs.motile.env-variables]` to scope it to the workspace.
+- **napari does not open on Linux** (`could not connect to display`, Qt
+  platform plugin errors): `export QT_QPA_PLATFORM=xcb` (X11) or `wayland`.
+  On headless machines use `offscreen`.
+- **The first Start worker takes long**: it installs the script's own
+  environment. Watch the panel's log.
+- **pixi not found** when starting a worker: napari started outside pixi.
+  Install pixi or set `WAVU_PIXI` to its path.
 
----
+</details>
 
-## Adding a New Plugin
+## Development
 
-Copy the pattern of an existing feature environment in `pixi.toml`.
-
-1. Add a new `[feature.<my-plugin>]` section with the required dependencies.
-2. Add a `[environments]` entry that includes `["default", "<my-plugin>"]`.
-3. Add a task under `[feature.<my-plugin>.tasks]`:
-
-```toml
-[feature.my-plugin.tasks]
-napari-my-plugin = "napari"
-```
-
-4. Run `pixi run napari-my-plugin` to test.
-5. Commit `pixi.toml` and `pixi.lock` together — the lockfile ensures everyone gets identical environments.
-
----
-
-## Platform Notes
-
-### CUDA (Linux and Windows)
-
-The `dl` environment includes CUDA-enabled PyTorch automatically on Linux and Windows. No manual CUDA toolkit installation is needed — pixi pulls the correct CUDA libraries from conda-forge.
-
-Verify GPU is detected inside the environment:
+Clone Wavu next to this repository (`../Wavu`), then:
 
 ```bash
-pixi run -e dl python -c "import torch; print(torch.cuda.is_available())"
+pixi run -e dev test               # conversion + widget tests (Qt offscreen)
+pixi run -e dev test-integration   # a real worker in Wavu's template env, through pixi
 ```
 
-### Apple Silicon (MPS)
+The `dev` environment installs `../Wavu` in editable mode; `default` and
+`motile` install Wavu from GitHub.
 
-On macOS with Apple Silicon, PyTorch uses the MPS (Metal Performance Shaders) backend instead of CUDA. The `dl` environment selects the correct macOS-native PyTorch variant automatically.
+## Licence
 
-Verify MPS is available:
-
-```bash
-pixi run -e dl python -c "import torch; print(torch.backends.mps.is_available())"
-```
-
----
-
-## Troubleshooting
-
-### napari window does not open on Linux (Qt platform error)
-
-If you see an error like `could not connect to display` or `qt.qpa.plugin: Could not load the Qt platform plugin`, set the platform explicitly:
-
-```bash
-export QT_QPA_PLATFORM=xcb   # X11 session
-export QT_QPA_PLATFORM=wayland  # Wayland session
-```
-
-On headless systems (HPC login nodes, CI), use the offscreen backend:
-
-```bash
-export QT_QPA_PLATFORM=offscreen
-```
-
-### Pixi environment is out of sync
-
-If a colleague updated `pixi.toml` and `pixi.lock`, re-install all environments with:
-
-```bash
-pixi install
-```
-
-### Environment solve fails or conflicts
-
-Run the solver with verbose output to identify the conflicting package:
-
-```bash
-pixi install -e <env-name> -v
-```
-
----
-
-## Repository Layout
-
-```
-.
-├── pixi.toml        # Environment and task definitions — edit this
-├── pixi.lock        # Lockfile — commit this, do not edit manually
-└── README.md
-```
-
----
-
-For questions, open an issue or ping the team channel.
+GPL-3.0-or-later, like Wavu. See [LICENSE](LICENSE).

@@ -1,0 +1,41 @@
+[build-system]
+requires = ["hatchling>=1.21"]
+build-backend = "hatchling.build"
+
+[project]
+name = "napari-wavu"
+version = "0.1.0"
+description = "napari client for Wavu: run Python scripts in their own isolated pixi environments."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
+authors = [{ name = "Oxford-Zeiss Centre of Excellence" }]
+classifiers = [
+    "Framework :: napari",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Image Processing",
+    "Intended Audience :: Science/Research",
+]
+# wavu (the worker protocol and wavu.client) is not on PyPI yet; the pixi
+# workspace in this repo installs it from GitHub.
+dependencies = ["wavu", "magicgui>=0.8", "qtpy", "numpy>=1.24"]
+
+[project.optional-dependencies]
+rois = ["roifile>=2023.1"]
+tables = ["pandas>=1.5"]
+
+[project.entry-points."napari.manifest"]
+napari-wavu = "napari_wavu:napari.yaml"
+
+[project.urls]
+Homepage = "https://github.com/Oxford-Zeiss-Centre-of-Excellence/Napari-Wavu"
+Wavu = "https://github.com/Oxford-Zeiss-Centre-of-Excellence/Wavu"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/napari_wavu"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["pixi_env: starts a real worker through pixi in a Wavu script folder (slow first time)"]
+addopts = "-m 'not pixi_env'"

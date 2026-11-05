@@ -1,81 +1,63 @@
-# napari shared team workspace
-# ============================================================
-# HOW TO ADD FUTURE PLUGINS
-# ============================================================
-# Follow the "motile" pattern below:
-#   1. Add a [feature.<name>] with channels if needed.
-#   2. Add [feature.<name>.dependencies] for conda packages.
-#   3. Add [feature.<name>.pypi-dependencies] for pip-only packages.
-#   4. Add [feature.<name>.tasks] with a unique task name, e.g. napari-<name>.
-#   5. Register in [environments]: <name> = ["core", "<name>"]
-# ============================================================
+# Napari-Wavu: napari plus the Wavu dock widget.
+#
+# napari runs in a light environment. Heavy analysis stacks (PyTorch,
+# Cellpose, ...) do NOT go here: they live in Wavu script folders, each with
+# its own pixi.toml, and run in their own environment through a wavu-worker.
+# So a PyTorch script and a NumPy-2-only script never fight, and napari's
+# own environment stays small and stable.
+#
+#   pixi run napari            napari with Plugins › Wavu › Run Python Script
+#   pixi run napari-motile     the same, plus the motile tracking plugin
+#   pixi run -e dev test       tests, against a Wavu checkout next to this one (../Wavu)
 
 [workspace]
-name = "napari-team-workspace"
-version = "0.1.0"
-description = "Shared team napari workspace with deep-learning and motile environments"
-authors = []
+name = "napari-wavu"
+description = "napari client for Wavu: run Python scripts in their own isolated pixi environments"
+channels = ["conda-forge"]
 platforms = ["linux-64", "win-64", "osx-arm64", "osx-64"]
-channels = ["conda-forge", "pytorch", "nvidia", "funkelab", "gurobi"]
 
-# ============================================================
-# DEFAULT FEATURE (Python version, applies to every environment)
-# ============================================================
 [dependencies]
 python = "3.11.*"
 
-# ============================================================
-# FEATURE: core
-# napari + PyQt (Qt5) backend + common scientific stack
-# Task "napari" lives here — only included in the "core" environment.
-# ============================================================
+# ------------------------------------------------------------------ core --
 [feature.core.dependencies]
 napari = "==0.7.1"
 pyqt = "*"
-scipy = "*"
-scikit-image = "*"
+numpy = ">=1.24"
+tifffile = ">=2023.1"
+roifile = ">=2023.1"   # ImageJ RoiSet outputs -> Shapes layers
+pandas = ">=1.5"       # table outputs
 
-# "napari" task is in its own feature so it only appears in the core env
-[feature.core-launch.tasks]
-napari = { cmd = "napari", description = "Launch napari (core env)" }
+[feature.core.pypi-dependencies]
+napari-wavu = { path = ".", editable = true }
 
-# ============================================================
-# FEATURE: dl
-# Deep-learning additions.
-# CUDA 12.x on linux-64 and win-64; CPU/MPS on osx-arm64; CPU on osx-64.
-# Task "napari-dl" is unique to this feature so there's no ambiguity.
-# ============================================================
-[feature.dl.dependencies]
-pytorch = "==2.7.0"
+[feature.launch.tasks]
+napari = { cmd = "napari", description = "Launch napari with the Wavu widget" }
 
-[feature.dl.target.linux-64.dependencies]
-pytorch-cuda = "12.*"
+# Where wavu (the worker protocol + wavu.client) comes from.
+[feature.wavu-git.pypi-dependencies]
+wavu = { git = "https://github.com/Oxford-Zeiss-Centre-of-Excellence/Wavu.git", branch = "main" }
 
-[feature.dl.target.win-64.dependencies]
-pytorch-cuda = "12.*"
+# Development: the sibling checkout ../Wavu, editable.
+[feature.wavu-local.pypi-dependencies]
+wavu = { path = "../Wavu", editable = true }
 
-[feature.dl.tasks]
-napari-dl = { cmd = "napari", description = "Launch napari (dl env, CUDA 12 on linux/win)" }
+# ------------------------------------------------------------------- test --
+[feature.test.dependencies]
+pytest = ">=8"
+pytest-qt = ">=4"
+pytest-timeout = ">=2.3"
+scipy = ">=1.10"   # the test script folder's blur, run by a plain-Python worker
 
-# ============================================================
-# FEATURE: motile
-# Cell-tracking with motile-plugin, ilpy (funkelab channel), and gurobi.
-# Task "napari-motile" is unique to this feature.
-#
-# HOW TO ADD FUTURE PLUGINS — copy this block:
-#   [feature.<name>]
-#   channels = ["<extra-channel>"]
-#   [feature.<name>.dependencies]
-#   <conda-package> = "*"
-#   [feature.<name>.pypi-dependencies]
-#   <plugin-package> = "==<version>"
-#   [feature.<name>.tasks]
-#   napari-<name> = { cmd = "napari", description = "Launch napari (<name> env)" }
-# Then add to [environments]:
-#   <name> = ["core", "<name>"]
-# ============================================================
+[feature.test.tasks]
+test = { cmd = "pytest -q", description = "Unit + widget tests (Qt offscreen)", env = { QT_QPA_PLATFORM = "offscreen" } }
+test-integration = { cmd = "pytest -q -m pixi_env -rs", description = "Start a real worker in Wavu's template env through pixi", env = { QT_QPA_PLATFORM = "offscreen" } }
+
+# ----------------------------------------------------------------- motile --
+# Cell tracking: motile-plugin is a napari plugin itself, so it lives in
+# napari's environment (not in a Wavu script). Gurobi needs a licence; see README.
 [feature.motile]
-channels = ["funkelab", "gurobi"]
+channels = ["conda-forge", "funkelab", "gurobi"]
 
 [feature.motile.dependencies]
 ilpy = "*"
@@ -86,26 +68,14 @@ motile-plugin = "==2.0.1"
 motile-toolbox = ">=0.3.5,<0.4.0"
 
 [feature.motile.activation.env]
-# Uncomment and set your Gurobi license path (see README for details)
+# Uncomment and set your Gurobi licence path (see README)
 # GRB_LICENSE_FILE = "/path/to/gurobi.lic"
 
 [feature.motile.tasks]
-napari-motile = { cmd = "napari", description = "Launch napari with motile-plugin" }
+napari-motile = { cmd = "napari", description = "Launch napari with the Wavu widget and motile-plugin" }
 
-# ============================================================
-# ENVIRONMENTS
-# Each env composes features. Tasks are unique per feature,
-# so "napari" only resolves in core, "napari-dl" only in dl, etc.
-# ============================================================
+# ----------------------------------------------------------- environments --
 [environments]
-# core: napari + PyQt + scipy + scikit-image
-# "core-launch" feature adds the "napari" task, scoped to this env only
-core = ["core", "core-launch"]
-
-# dl: core stack + pytorch (CUDA 12 on linux/win, CPU/MPS on mac)
-# "napari-dl" task comes from the "dl" feature
-dl = ["core", "dl"]
-
-# motile: core stack + ilpy + gurobi + motile-plugin via pip
-# "napari-motile" task comes from the "motile" feature
-motile = ["core", "motile"]
+default = ["core", "launch", "wavu-git"]
+motile = ["core", "wavu-git", "motile"]
+dev = ["core", "launch", "wavu-local", "test"]

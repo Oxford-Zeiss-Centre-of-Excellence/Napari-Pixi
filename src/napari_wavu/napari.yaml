@@ -1,0 +1,10 @@
+name: napari-wavu
+display_name: Wavu
+contributions:
+  commands:
+    - id: napari-wavu.widget
+      title: Run a Wavu script
+      python_name: napari_wavu._widget:WavuWidget
+  widgets:
+    - command: napari-wavu.widget
+      display_name: Run Python Script
